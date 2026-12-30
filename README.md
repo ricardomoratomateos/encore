@@ -2,6 +2,14 @@
 
 Everything you copied, one shortcut away. Press `⇧⌘V` and a strip of glass shows it: text, links, colours, code, pictures and files. Native macOS and written in [Blood](https://github.com/anomalyco/blood).
 
+![A strip of glass at the bottom of the screen with copied text, a photo, a link, a colour, code and a screenshot](docs/hero.png)
+
+## Install
+
+1. Download [Encore.dmg](https://github.com/ricardomoratomateos/encore/releases/latest/download/Encore.dmg) (0.6 MB) and drag the app to Applications. It needs an Apple Silicon Mac with macOS 15.2 or newer.
+2. Open it. macOS blocks it, because it is not notarized by Apple yet. Go to System Settings, **Privacy & Security**, and click **Open Anyway**. If you would rather not, [build it yourself](#build-it).
+3. It lives in the menu bar and remembers what you copy from then on.
+
 ## Use it
 
 | Key | What it does |
@@ -28,7 +36,7 @@ While Encore is open, `⇧⌘V` is its own, so apps that use it to paste without
 
 ## Build it
 
-You need an Apple Silicon Mac with macOS 15.2 or newer, the Xcode Command Line Tools and Blood 0.0.23.
+You need the Xcode Command Line Tools and Blood 0.0.23.
 
 ```sh
 blood check && blood lint && blood test
