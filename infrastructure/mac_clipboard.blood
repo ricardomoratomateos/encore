@@ -1,0 +1,67 @@
+namespace encore.infrastructure
+
+/// Text from a shim call that copies only when the buffer is big enough. Empty on failure.
+priv fn text_of(bytes: Vec<u8>, length: u64) -> str {
+    if length == 0 || length > bytes.len() { return "" }
+    std.text.from_utf8_slice(bytes.view_of()[0..length]) ?? ""
+}
+
+pub fn picture_path(folder: str, id: encore.domain.ClipId) -> str { "$folder/${id.value}.png" }
+
+/// `Clipboard` through the shim, with the pictures in `folder`.
+pub layer encore.application.Clipboard.Mac(move folder: str): encore.application.Clipboard needs { MacSys } {
+    fn arrival() -> encore.application.Arrival {
+        let buffer: Vec<u8> = Vec.filled(4096, 0)
+        let length = MacSys.arrival(mut buffer)
+        let fields = text_of(buffer, length).split("\0")
+        if fields.len() < 6 {
+            return encore.application.Arrival { offer: encore.domain.Offer { files: false, picture: false, link: false, text: false }, app: "", app_id: "" }
+        }
+        encore.application.Arrival {
+            offer: encore.domain.Offer { files: fields[0] == "1", picture: fields[1] == "1", link: fields[2] == "1", text: fields[3] == "1" },
+            app: fields[4].clone(),
+            app_id: fields[5].clone(),
+        }
+    }
+
+    fn text() -> str {
+        let none: Vec<u8> = []
+        let buffer: Vec<u8> = Vec.filled(MacSys.arrival_text(mut none), 0)
+        let length = MacSys.arrival_text(mut buffer)
+        text_of(buffer, length)
+    }
+
+    fn files() -> str {
+        let none: Vec<u8> = []
+        let buffer: Vec<u8> = Vec.filled(MacSys.arrival_files(mut none), 0)
+        let length = MacSys.arrival_files(mut buffer)
+        text_of(buffer, length)
+    }
+
+    fn keep_picture(id: encore.domain.ClipId) -> Option<encore.application.SavedPicture> {
+        let buffer: Vec<u8> = Vec.filled(256, 0)
+        let length = MacSys.arrival_picture(std.bytes.of_str(picture_path(folder, id)), mut buffer)
+        let fields = text_of(buffer, length).split("\0")
+        if fields.len() < 2 { return .None }
+        .Some(encore.application.SavedPicture { bytes: number(fields[0]), fingerprint: fields[1].clone() })
+    }
+
+    fn put(clip: encore.domain.Clip) -> bool {
+        let done = match clip.kind {
+            .Picture => MacSys.put_picture(std.bytes.of_str(picture_path(folder, clip.id))),
+            .Files => MacSys.put_files(std.bytes.of_str(clip.body)),
+            .Text | .Link | .Color | .Code => MacSys.put_text(std.bytes.of_str(clip.body)),
+        }
+        done == 1
+    }
+}
+
+pub fn event_text() -> str needs { MacSys } {
+    let buffer: Vec<u8> = Vec.filled(4096, 0)
+    let length = MacSys.event_text(mut buffer)
+    text_of(buffer, length)
+}
+
+pub layer encore.application.Now.Mac: encore.application.Now needs { MacSys } {
+    fn seconds() -> u64 { std.num.max(MacSys.now_seconds(), 0).to_u64() }
+}

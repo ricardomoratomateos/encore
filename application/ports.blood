@@ -1,0 +1,38 @@
+namespace encore.application
+
+/// What was just copied, and where.
+pub struct Arrival {
+    pub offer: encore.domain.Offer
+    pub app: str
+    pub app_id: str
+}
+
+pub struct SavedPicture {
+    pub bytes: u64
+    pub fingerprint: str
+}
+
+/// Port: the system clipboard. Reads answer about the arrival being handled.
+pub service Clipboard {
+    fn arrival() -> Arrival;
+    fn text() -> str;
+    /// One path per line.
+    fn files() -> str;
+    /// Keeps the picture under this id. None when it cannot be read or written.
+    fn keep_picture(id: encore.domain.ClipId) -> Option<SavedPicture>;
+    /// Puts a clip back. `false` when what it stood for is gone.
+    fn put(clip: encore.domain.Clip) -> bool;
+}
+
+/// Port: the memory between launches.
+pub service ClipStore {
+    fn load() -> Vec<encore.domain.Clip>;
+    fn save(clip: encore.domain.Clip);
+    /// Deletes the clip and its picture.
+    fn forget(id: encore.domain.ClipId);
+}
+
+/// Port: the time, in seconds since 1970.
+pub service Now {
+    fn seconds() -> u64;
+}

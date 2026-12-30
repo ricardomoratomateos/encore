@@ -1,0 +1,104 @@
+namespace encore.domain
+
+pub const MOST_CLIPS: u64 = 200
+pub const MOST_BYTES: u64 = 500_000_000
+
+/// Everything remembered, the latest first.
+pub struct History { pub clips: Vec<Clip> }
+
+/// What a new clip changes on disk.
+pub struct Change {
+    pub added: ClipId
+    /// Clips that made room for it.
+    pub dropped: Vec<ClipId>
+}
+
+/// Restores the order and the limits, whatever order the clips come in.
+pub fn History.restore(move clips: Vec<Clip>) -> History {
+    clips.sort_by { (a: Clip, b: Clip) -> std.Ordering =>
+        if a.copied_at != b.copied_at { b.copied_at.cmp(a.copied_at) } else { b.id.value.cmp(a.id.value) }
+    }
+    History { clips }
+}
+
+pub fn History.next_id(history: History) -> ClipId {
+    let highest: u64 = 0
+    for clip in history.clips { highest = std.num.max(highest, clip.id.value) }
+    ClipId { value: highest + 1 }
+}
+
+/// Copying the same thing again brings it to the front instead of remembering it twice.
+pub fn History.remember(mut history: History, move clip: Clip) -> Change {
+    let added = clip.id
+    let used = clip.bytes
+    let dropped: Vec<ClipId> = []
+    let old = move history.clips
+    let clips: Vec<Clip> = []
+    let repeated: Vec<ClipId> = []
+    for known in old {
+        if known.same_thing(clip) { repeated.push(known.id) }
+    }
+    clips.push(move clip)
+    for known in move old {
+        if repeated.contains(known.id) || clips.len() >= MOST_CLIPS || used + known.bytes > MOST_BYTES {
+            dropped.push(known.id)
+        } else {
+            used = used + known.bytes
+            clips.push(move known)
+        }
+    }
+    history.clips = move clips
+    Change { added, dropped }
+}
+
+pub fn History.position(history: History, id: ClipId) -> Option<u64> {
+    for index in 0..history.clips.len() {
+        if history.clips[index].id == id { return .Some(index) }
+    }
+    .None
+}
+
+/// Using a clip again brings it to the front.
+pub fn History.touch(mut history: History, id: ClipId, now: u64) {
+    let old = move history.clips
+    let clips: Vec<Clip> = []
+    let rest: Vec<Clip> = []
+    for clip in move old {
+        if clip.id == id {
+            clip.copied_at = now
+            clips.push(move clip)
+        } else {
+            rest.push(move clip)
+        }
+    }
+    for clip in move rest { clips.push(move clip) }
+    history.clips = move clips
+}
+
+pub fn History.forget(mut history: History, id: ClipId) {
+    let old = move history.clips
+    let clips: Vec<Clip> = []
+    for clip in move old {
+        if clip.id != id { clips.push(move clip) }
+    }
+    history.clips = move clips
+}
+
+/// Positions of the clips that match, the latest first.
+pub fn History.search(history: History, query: str) -> Vec<u64> {
+    let found: Vec<u64> = []
+    for index in 0..history.clips.len() {
+        if history.clips[index].matches(query) { found.push(index) }
+    }
+    found
+}
+
+/// How long ago, in words short enough for a card.
+pub fn age_label(copied_at: u64, now: u64) -> str {
+    let seconds = if now > copied_at { now - copied_at } else { 0 }
+    if seconds < 60 { return "Just now" }
+    if seconds < 3600 { return "${seconds / 60} min ago" }
+    if seconds < 86400 { return "${seconds / 3600} h ago" }
+    if seconds < 172800 { return "Yesterday" }
+    "${seconds / 86400} days ago"
+}

@@ -1,0 +1,65 @@
+namespace encore.domain
+
+priv fn clip(id: u64, body: str) -> Clip {
+    Clip { id: ClipId { value: id }, kind: .Text, body: body.clone(), fingerprint: "", app: "Notes", copied_at: id, bytes: body.len() }
+}
+
+test "the latest copy comes first" {
+    let history = History.restore([clip(1, "one"), clip(2, "two")])
+    let _ = history.remember(clip(3, "three"))
+    assert history.clips[0].body == "three"
+    assert history.clips[1].body == "two"
+}
+
+test "copying the same thing again moves it to the front" {
+    let history = History.restore([clip(1, "one"), clip(2, "two")])
+    let change = history.remember(clip(3, "one"))
+    assert history.clips.len() == 2
+    assert history.clips[0].body == "one"
+    assert change.dropped == [ClipId { value: 1 }]
+}
+
+test "the oldest clips make room" {
+    let history = History.restore([])
+    for id in 1..MOST_CLIPS + 1 { let _ = history.remember(clip(id, "clip $id")) }
+    let change = history.remember(clip(MOST_CLIPS + 1, "one more"))
+    assert history.clips.len() == MOST_CLIPS
+    assert change.dropped == [ClipId { value: 1 }]
+}
+
+test "big pictures push out what does not fit" {
+    let big = clip(1, "a")
+    big.bytes = MOST_BYTES
+    let history = History.restore([move big])
+    let _ = history.remember(clip(2, "b"))
+    assert history.clips.len() == 1
+}
+
+test "search ignores capitals and accents" {
+    let found = clip(1, "Reunión en Málaga")
+    assert found.matches("REUNION")
+    assert found.matches("málaga")
+    assert found.matches("notes")
+    assert !found.matches("madrid")
+}
+
+test "text is told apart by its shape and its app" {
+    assert kind_of_text("#FF6B4A", "") == .Color
+    assert kind_of_text("#hashtag", "") == .Text
+    assert kind_of_text("https://example.com/a", "com.apple.Terminal") == .Link
+    assert kind_of_text("see https://example.com", "com.apple.Safari") == .Text
+    assert kind_of_text("git status", "com.apple.Terminal") == .Code
+}
+
+test "one form is remembered of several" {
+    assert best_form(Offer { files: true, picture: true, link: false, text: true }) == .Files
+    assert best_form(Offer { files: false, picture: true, link: false, text: true }) == .Text
+    assert best_form(Offer { files: false, picture: true, link: true, text: true }) == .Picture
+    assert best_form(Offer { files: false, picture: false, link: false, text: false }) == .Nothing
+}
+
+test "ages read like speech" {
+    assert age_label(100, 130) == "Just now"
+    assert age_label(0, 840) == "14 min ago"
+    assert age_label(0, 90000) == "Yesterday"
+}

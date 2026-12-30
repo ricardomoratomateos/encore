@@ -1,0 +1,71 @@
+namespace encore.infrastructure
+
+pub fn number(text: str) -> u64 {
+    try { std.num.parse_u64(text)? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => 0,
+    }
+}
+
+/// A line of facts, split by tabs, and then the body as it was.
+pub fn text_of_clip(clip: encore.domain.Clip) -> str {
+    let app = clip.app.replace("\t", " ").replace("\n", " ")
+    "${clip.kind.word()}\t${clip.copied_at}\t${clip.bytes}\t${clip.fingerprint}\t$app\n${clip.body}"
+}
+
+pub fn clip_of_text(id: encore.domain.ClipId, text: str) -> Option<encore.domain.Clip> {
+    let end = text.find("\n") ?? return .None
+    let line = text[0..end].clone()
+    let facts = line.split("\t")
+    if facts.len() != 5 { return .None }
+    let kind = encore.domain.Kind.of_word(facts[0]) ?? return .None
+    .Some(encore.domain.Clip {
+        id,
+        kind,
+        body: text[end + 1..text.len()].clone(),
+        fingerprint: facts[3].clone(),
+        app: facts[4].clone(),
+        copied_at: number(facts[1]),
+        bytes: number(facts[2]),
+    })
+}
+
+/// `ClipStore` as one small file for each clip, next to its picture.
+pub layer encore.application.ClipStore.Files(move folder: str): encore.application.ClipStore needs { std.sys.Fs, std.sys.Stdio, MacSys } {
+    fn load() -> Vec<encore.domain.Clip> {
+        let clips: Vec<encore.domain.Clip> = []
+        try {
+            for entry in std.sys.Fs.list(folder)? {
+                if !entry.name.ends_with(".clip") { continue }
+                let id = encore.domain.ClipId { value: number(entry.name.replace(".clip", "")) }
+                let text = std.sys.Fs.read_text("$folder/${entry.name}")?
+                if clip_of_text(id, text) is .Some(clip) { clips.push(clip) }
+            }
+        } catch {
+            std.sys.IoError { path, kind } => std.sys.Stdio.eprintln("encore: cannot read $path: $kind"),
+            std.Malformed { at } => std.sys.Stdio.eprintln("encore: a clip is damaged at byte $at"),
+        }
+        clips
+    }
+
+    fn save(clip: encore.domain.Clip) {
+        try { std.sys.write_text("$folder/${clip.id.value}.clip", text_of_clip(clip))? } catch {
+            std.sys.IoError { path, kind } => std.sys.Stdio.eprintln("encore: cannot write $path: $kind"),
+        }
+    }
+
+    fn forget(id: encore.domain.ClipId) {
+        let _ = MacSys.delete_file(std.bytes.of_str("$folder/${id.value}.clip"))
+        let _ = MacSys.delete_file(std.bytes.of_str(picture_path(folder, id)))
+    }
+}
+
+test "a clip comes back from its file as it was" {
+    let clip = encore.domain.Clip { id: encore.domain.ClipId { value: 7 }, kind: .Code, body: "one\n\ttwo\n", fingerprint: "", app: "Terminal", copied_at: 12, bytes: 9 }
+    if clip_of_text(clip.id, text_of_clip(clip)) is .Some(back) {
+        assert back.body == clip.body
+        assert back.kind == .Code
+        assert back.copied_at == 12
+    } else {
+        assert false
+    }
+}

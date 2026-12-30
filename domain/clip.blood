@@ -1,0 +1,86 @@
+namespace encore.domain
+
+@derive(Copy, Eq, Show)
+pub struct ClipId { pub value: u64 }
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Text, Link, Color, Code, Picture, Files }
+
+/// One thing that was copied.
+pub struct Clip {
+    pub id: ClipId
+    pub kind: Kind
+    /// The text, or one path per line for files. Empty for a picture.
+    pub body: str
+    /// Tells pictures apart without looking at them again. Empty for the rest.
+    pub fingerprint: str
+    /// The name of the app it was copied in; may be empty.
+    pub app: str
+    /// Seconds since 1970.
+    pub copied_at: u64
+    pub bytes: u64
+}
+
+pub fn Clip.same_thing(clip: Clip, other: Clip) -> bool {
+    (clip.kind == .Picture) == (other.kind == .Picture) && (clip.kind == .Files) == (other.kind == .Files) && clip.fingerprint == other.fingerprint && clip.body == other.body
+}
+
+pub fn Clip.matches(clip: Clip, query: str) -> bool {
+    let wanted = folded(query.trim())
+    folded(clip.body).contains(wanted) || folded(clip.app).contains(wanted) || clip.kind.word().starts_with(wanted)
+}
+
+pub fn Kind.word(kind: Kind) -> str {
+    match kind {
+        .Text => "text",
+        .Link => "link",
+        .Color => "color",
+        .Code => "code",
+        .Picture => "image",
+        .Files => "file",
+    }
+}
+
+pub fn Kind.of_word(word: str) -> Option<Kind> {
+    let kinds: Vec<Kind> = [.Text, .Link, .Color, .Code, .Picture, .Files]
+    for kind in kinds {
+        if kind.word() == word { return .Some(kind) }
+    }
+    .None
+}
+
+/// Capitals and the accents of western European languages do not matter in a search.
+priv fn folded(text: str) -> str {
+    let out: Vec<u8> = Vec.with_capacity(text.len())
+    let bytes = std.bytes.of_str(text)
+    let index: u64 = 0
+    while index < bytes.len() {
+        let byte = bytes[index]
+        if byte >= 65 && byte <= 90 {
+            out.push(byte + 32)
+        } else if byte == 195 && index + 1 < bytes.len() {
+            // U+00C0 to U+00FF are 195 and one more byte; capitals are 32 below.
+            index = index + 1
+            let next = bytes[index]
+            let small = if next >= 128 && next <= 158 && next != 151 { next + 32 } else { next }
+            let plain = plain_letter(small)
+            if plain == 0 { out.push(195); out.push(small) } else { out.push(plain) }
+        } else {
+            out.push(byte)
+        }
+        index = index + 1
+    }
+    std.text.from_utf8(out) ?? text.clone()
+}
+
+/// The letter under the accent, for the second byte of a small one. 0 when there is none.
+priv fn plain_letter(small: u8) -> u8 {
+    if small >= 160 && small <= 165 { return 97 }
+    if small == 167 { return 99 }
+    if small >= 168 && small <= 171 { return 101 }
+    if small >= 172 && small <= 175 { return 105 }
+    if small == 177 { return 110 }
+    if small >= 178 && small <= 182 { return 111 }
+    if small >= 185 && small <= 188 { return 117 }
+    0
+}

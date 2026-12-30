@@ -1,0 +1,62 @@
+namespace encore.domain
+
+/// What an app put on the clipboard. Apps often put the same thing in several forms.
+@derive(Copy)
+pub struct Offer {
+    pub files: bool
+    pub picture: bool
+    pub link: bool
+    pub text: bool
+}
+
+@derive(Copy, Eq, Show)
+pub enum Form { Files, Picture, Text, Nothing }
+
+/// The one form worth remembering.
+pub fn best_form(offer: Offer) -> Form {
+    if offer.files {
+        .Files
+    } else if offer.picture && (offer.link || !offer.text) {
+        // Spreadsheets and word processors add a rendering of the text, which nobody asked for.
+        .Picture
+    } else if offer.text {
+        .Text
+    } else {
+        .Nothing
+    }
+}
+
+/// What a piece of text is, from its shape and the app it comes from.
+pub fn kind_of_text(text: str, app_id: str) -> Kind {
+    let trimmed = text.trim()
+    if is_color(trimmed) { return .Color }
+    if is_link(trimmed) { return .Link }
+    if from_code_app(app_id) { return .Code }
+    .Text
+}
+
+priv fn is_link(text: str) -> bool {
+    (text.starts_with("https://") || text.starts_with("http://")) && !text.contains(" ") && !text.contains("\n")
+}
+
+/// `#RGB` or `#RRGGBB`.
+priv fn is_color(text: str) -> bool {
+    if !text.starts_with("#") || (text.len() != 4 && text.len() != 7) { return false }
+    for index in 1..text.len() {
+        let byte = text.byte(index)
+        let hex = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)
+        if !hex { return false }
+    }
+    true
+}
+
+priv fn from_code_app(app_id: str) -> bool {
+    let makers: Vec<str> = [
+        "com.apple.Terminal", "com.apple.dt.Xcode", "com.googlecode.iterm2", "com.microsoft.VSCode", "com.mitchellh.ghostty",
+        "com.todesktop.230313mzl4w4u92", "com.jetbrains.", "com.sublimetext.", "dev.warp.", "dev.zed.", "net.kovidgoyal.kitty",
+    ]
+    for maker in makers {
+        if app_id.starts_with(maker) { return true }
+    }
+    false
+}

@@ -1,0 +1,30 @@
+/// `native/encore_mac.h`, the contract with the Objective-C shim.
+namespace encore.infrastructure
+
+pub const EC_EVENT_QUIT: i32 = 0
+pub const EC_EVENT_COPIED: i32 = 1
+pub const EC_EVENT_OPEN: i32 = 2
+pub const EC_EVENT_SEARCH: i32 = 3
+pub const EC_EVENT_USE: i32 = 4
+pub const EC_EVENT_FORGET: i32 = 5
+pub const EC_EVENT_FORGET_ALL: i32 = 6
+
+pub extern service MacSys {
+    fn app_init(testing: i32) = "ec_app_init"
+    fn next_event() -> i32 = "ec_next_event"
+    fn event_number() -> u64 = "ec_event_number"
+    fn event_text(mut out: [u8]) -> u64 = "ec_event_text"
+    fn now_seconds() -> i64 = "ec_now_seconds"
+    fn private_folder(path: [u8]) -> i32 = "ec_private_folder"
+    fn delete_file(path: [u8]) -> i32 = "ec_delete_file"
+    fn arrival(mut out: [u8]) -> u64 = "ec_arrival"
+    fn arrival_text(mut out: [u8]) -> u64 = "ec_arrival_text"
+    fn arrival_files(mut out: [u8]) -> u64 = "ec_arrival_files"
+    fn arrival_picture(path: [u8], mut out: [u8]) -> u64 = "ec_arrival_picture"
+    fn put_text(text: [u8]) -> i32 = "ec_put_text"
+    fn put_files(paths: [u8]) -> i32 = "ec_put_files"
+    fn put_picture(path: [u8]) -> i32 = "ec_put_picture"
+    fn show_cards(text: [u8]) = "ec_show_cards"
+    fn paste() = "ec_paste"
+    fn refuse(text: [u8]) = "ec_refuse"
+}

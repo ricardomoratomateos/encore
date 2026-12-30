@@ -1,0 +1,53 @@
+namespace encore.application
+
+pub fn restore() -> encore.domain.History needs { ClipStore } {
+    encore.domain.History.restore(ClipStore.load())
+}
+
+/// Remembers what was just copied, if there is something worth remembering.
+pub fn remember(mut history: encore.domain.History) needs { Clipboard, ClipStore, Now } {
+    let arrival = Clipboard.arrival()
+    let clip = encore.domain.Clip { id: history.next_id(), kind: .Text, body: "", fingerprint: "", app: arrival.app.clone(), copied_at: Now.seconds(), bytes: 0 }
+    match encore.domain.best_form(arrival.offer) {
+        .Files => {
+            clip.kind = .Files
+            clip.body = Clipboard.files()
+            clip.bytes = clip.body.len()
+        }
+        .Picture => {
+            if Clipboard.keep_picture(clip.id) is .Some(picture) {
+                clip.kind = .Picture
+                clip.bytes = picture.bytes
+                clip.fingerprint = picture.fingerprint.clone()
+            }
+        }
+        .Text => {
+            clip.body = Clipboard.text()
+            clip.kind = encore.domain.kind_of_text(clip.body, arrival.app_id)
+            clip.bytes = clip.body.len()
+        }
+        .Nothing => {}
+    }
+    if clip.kind != .Picture && clip.body.trim().is_empty() { return }
+    ClipStore.save(clip)
+    for id in history.remember(move clip).dropped { ClipStore.forget(id) }
+}
+
+/// Puts a clip back on the clipboard and brings it to the front. `false` when it is gone.
+pub fn use_again(mut history: encore.domain.History, id: encore.domain.ClipId) -> bool needs { Clipboard, ClipStore, Now } {
+    let position = history.position(id) ?? return false
+    if !Clipboard.put(history.clips[position]) { return false }
+    history.touch(id, Now.seconds())
+    ClipStore.save(history.clips[0])
+    true
+}
+
+pub fn forget(mut history: encore.domain.History, id: encore.domain.ClipId) needs { ClipStore } {
+    history.forget(id)
+    ClipStore.forget(id)
+}
+
+pub fn forget_all(mut history: encore.domain.History) needs { ClipStore } {
+    for clip in history.clips { ClipStore.forget(clip.id) }
+    history.clips = []
+}

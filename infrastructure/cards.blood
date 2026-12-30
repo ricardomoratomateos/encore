@@ -1,0 +1,32 @@
+/// Turns the history into the words on the cards.
+namespace encore.infrastructure
+
+priv const MOST_SHOWN: u64 = 400
+
+priv fn field(mut out: std.bytes.Bytes, text: str) {
+    out.push_str(text)
+    out.push_byte(0)
+}
+
+pub fn show_cards(history: encore.domain.History, query: str, folder: str, now: u64) needs { MacSys } {
+    let out = std.bytes.Bytes.new()
+    field(mut out, if history.clips.len() == 0 { "Nothing here yet. Copy something and it will show up." } else { "Nothing you copied matches that." })
+    for position in history.search(query) {
+        let id = history.clips[position].id
+        let kind = history.clips[position].kind
+        field(mut out, "${id.value}")
+        field(mut out, kind.word())
+        if kind == .Picture {
+            field(mut out, picture_path(folder, id))
+        } else if kind == .Files {
+            field(mut out, history.clips[position].body)
+        } else {
+            let body = history.clips[position].body.trim().replace("\0", "")
+            let end = body.floor_char_boundary(std.num.min(body.len(), MOST_SHOWN))
+            field(mut out, body[0..end])
+        }
+        field(mut out, history.clips[position].app)
+        field(mut out, encore.domain.age_label(history.clips[position].copied_at, now))
+    }
+    MacSys.show_cards(out.view_of())
+}

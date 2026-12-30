@@ -1,0 +1,65 @@
+namespace encore
+
+/// `encore` keeps what you copy in Application Support. `encore --root DIR` keeps it in DIR and uses
+/// a clipboard of its own, for trying it out without touching the real one.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    let args = std.os.args()
+    // Anything unexpected stops here: a mistyped --root must never fall back to the real clipboard.
+    let root = ""
+    if args.len() == 2 && args[0] == "--root" && args[1].starts_with("/") {
+        root = args[1].clone()
+    } else if args.len() != 0 && !(args.len() == 1 && args[0].starts_with("-psn_")) {
+        std.sys.Stdio.eprintln("usage: encore [--root /absolute/folder]")
+        return 2
+    }
+    let testing = root.len() > 0
+    if !testing {
+        let home = std.sys.Env.var("HOME") ?? ""
+        if home.len() == 0 {
+            std.sys.Stdio.eprintln("encore: the home folder was not found")
+            return 1
+        }
+        root = "$home/Library/Application Support/Encore"
+    }
+    provide { encore.infrastructure.MacSys } {
+        if encore.infrastructure.MacSys.private_folder(std.bytes.of_str(root)) != 1 {
+            std.sys.Stdio.eprintln("encore: cannot use $root")
+            return 1
+        }
+        encore.infrastructure.MacSys.app_init(if testing { 1 } else { 0 })
+        let clip_folder = root.clone()
+        let picture_folder = root.clone()
+        provide { encore.application.ClipStore.Files(move clip_folder), encore.application.Clipboard.Mac(move picture_folder), encore.application.Now.Mac } {
+            run(root)
+        }
+    }
+    0
+}
+
+fn run(folder: str) needs { encore.infrastructure.MacSys, encore.application.Clipboard, encore.application.ClipStore, encore.application.Now } {
+    let history = encore.application.restore()
+    let query = ""
+    while true {
+        let event = encore.infrastructure.MacSys.next_event()
+        if event == encore.infrastructure.EC_EVENT_QUIT { break }
+        if event == encore.infrastructure.EC_EVENT_COPIED {
+            encore.application.remember(mut history)
+            // Nothing to draw: the tray asks again when it opens.
+            continue
+        }
+        let id = encore.domain.ClipId { value: encore.infrastructure.MacSys.event_number() }
+        if event == encore.infrastructure.EC_EVENT_USE {
+            if encore.application.use_again(mut history, id) {
+                encore.infrastructure.MacSys.paste()
+            } else {
+                encore.infrastructure.MacSys.refuse(std.bytes.of_str("That file is not there any more."))
+            }
+            continue
+        }
+        if event == encore.infrastructure.EC_EVENT_OPEN { query = "" }
+        if event == encore.infrastructure.EC_EVENT_SEARCH { query = encore.infrastructure.event_text() }
+        if event == encore.infrastructure.EC_EVENT_FORGET { encore.application.forget(mut history, id) }
+        if event == encore.infrastructure.EC_EVENT_FORGET_ALL { encore.application.forget_all(mut history) }
+        encore.infrastructure.show_cards(history, query, folder, encore.application.Now.seconds())
+    }
+}

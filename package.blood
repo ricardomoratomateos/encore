@@ -1,0 +1,16 @@
+Package {
+    name: "encore"
+    version: "0.1.0"
+    entry: "encore.main"
+    // No .Net, on purpose: nothing you copy leaves the Mac.
+    caps: [.Fs, .Env, .Stdio]
+    ffi: Ffi {
+        symbols: ["ec_*"]
+        macos: Link {
+            c_sources: ["native/encore_app.m", "native/encore_clipboard.m", "native/encore_tray.m"]
+            include_dirs: ["native"]
+            c_flags: ["-std=c23", "-O2", "-fobjc-arc", "-Wall", "-Wextra"]
+            frameworks: ["AppKit", "ApplicationServices", "Carbon", "Foundation", "ImageIO", "QuartzCore", "ServiceManagement", "UniformTypeIdentifiers"]
+        }
+    }
+}

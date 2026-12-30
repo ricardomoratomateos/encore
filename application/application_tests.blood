@@ -1,0 +1,51 @@
+namespace encore.application
+
+priv fn offer_of(picture: bool, text: bool) -> encore.domain.Offer {
+    encore.domain.Offer { files: false, picture, link: false, text }
+}
+
+priv layer CopiedLink: Clipboard {
+    fn arrival() -> Arrival { Arrival { offer: offer_of(false, true), app: "Safari", app_id: "com.apple.Safari" } }
+    fn text() -> str { "https://example.com" }
+    fn files() -> str { "" }
+    fn keep_picture(id: encore.domain.ClipId) -> Option<SavedPicture> { .None }
+    fn put(clip: encore.domain.Clip) -> bool { true }
+}
+
+priv layer BrokenPicture: Clipboard {
+    fn arrival() -> Arrival { Arrival { offer: offer_of(true, false), app: "", app_id: "" } }
+    fn text() -> str { "" }
+    fn files() -> str { "" }
+    fn keep_picture(id: encore.domain.ClipId) -> Option<SavedPicture> { .None }
+    fn put(clip: encore.domain.Clip) -> bool { false }
+}
+
+priv layer Forgetful: ClipStore {
+    fn load() -> Vec<encore.domain.Clip> { [] }
+    fn save(clip: encore.domain.Clip) {}
+    fn forget(id: encore.domain.ClipId) {}
+}
+
+priv layer Noon: Now {
+    fn seconds() -> u64 { 43200 }
+}
+
+test "a link copied twice is remembered once" {
+    provide { CopiedLink, Forgetful, Noon } {
+        let history = restore()
+        remember(mut history)
+        remember(mut history)
+        assert history.clips.len() == 1
+        assert history.clips[0].kind == .Link
+        assert history.clips[0].app == "Safari"
+        assert use_again(mut history, history.clips[0].id)
+    }
+}
+
+test "a picture that cannot be read is not remembered" {
+    provide { BrokenPicture, Forgetful, Noon } {
+        let history = restore()
+        remember(mut history)
+        assert history.clips.len() == 0
+    }
+}
